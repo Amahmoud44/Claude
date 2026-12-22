@@ -18,17 +18,9 @@ import {
   BooleanToggle,
   InfoCard,
 } from '../components/FormField';
-import { validateParams, calculatePrimaryRisk, calculateAllGroupRisks,
-  resolveGroup, calculateRiskFactorContributions, generateRecommendations,
-  classifyRisk } from '../utils/ascvdCalculator';
+import { validateParams, calculateRisks, calculateRiskFactorContributions,
+  generateRecommendations, classifyRisk, SEVERE_LDL } from '../utils/ascvdCalculator';
 import { COLORS, FONTS, SPACING, RADIUS, SHADOW } from '../utils/theme';
-
-const RACE_OPTIONS = [
-  { label: 'White', value: 'white' },
-  { label: 'Black / AA', value: 'aa' },
-  { label: 'Hispanic', value: 'hispanic' },
-  { label: 'Asian / Other', value: 'other' },
-];
 
 const SEX_OPTIONS = [
   { label: 'Male', value: 'male' },
@@ -38,12 +30,13 @@ const SEX_OPTIONS = [
 export default function InputScreen({ navigation }) {
   // Demographics
   const [age, setAge]   = useState('');
-  const [race, setRace] = useState('');
   const [sex, setSex]   = useState('');
 
   // Lipids
   const [totalCholesterol, setTotalCholesterol] = useState('');
   const [hdlCholesterol, setHdlCholesterol]     = useState('');
+  const [ldlCholesterol, setLdlCholesterol]     = useState('');
+  const [onStatin, setOnStatin]                 = useState(false);
 
   // Blood Pressure
   const [systolicBP, setSystolicBP]   = useState('');
@@ -52,6 +45,7 @@ export default function InputScreen({ navigation }) {
   // Medical History
   const [smoker, setSmoker]     = useState(false);
   const [diabetic, setDiabetic] = useState(false);
+  const [egfr, setEgfr]         = useState('');
 
   // Advanced markers (optional)
   const [hsCRP, setHsCRP]   = useState('');
@@ -65,24 +59,30 @@ export default function InputScreen({ navigation }) {
   // Info modal
   const [infoVisible, setInfoVisible] = useState(false);
 
-  const getNumeric = (str) => (str.trim() === '' ? null : parseFloat(str));
+  // Blank or non-numeric text counts as "not entered".
+  const getNumeric = (str) => {
+    const value = parseFloat(str);
+    return Number.isNaN(value) ? null : value;
+  };
 
   const buildParams = useCallback(() => ({
     age:              getNumeric(age),
-    race,
     sex,
     totalCholesterol: getNumeric(totalCholesterol),
     hdlCholesterol:   getNumeric(hdlCholesterol),
+    ldlCholesterol:   getNumeric(ldlCholesterol),
+    onStatin,
     systolicBP:       getNumeric(systolicBP),
     onBPMeds,
     smoker,
     diabetic,
+    egfr:             getNumeric(egfr),
     hsCRP:            getNumeric(hsCRP),
     lpa:              getNumeric(lpa),
     cac:              getNumeric(cac),
     bmi:              getNumeric(bmi),
-  }), [age, race, sex, totalCholesterol, hdlCholesterol, systolicBP,
-       onBPMeds, smoker, diabetic, hsCRP, lpa, cac, bmi]);
+  }), [age, sex, totalCholesterol, hdlCholesterol, ldlCholesterol, onStatin,
+       systolicBP, onBPMeds, smoker, diabetic, egfr, hsCRP, lpa, cac, bmi]);
 
   const fieldError = (field) => errors[field] || null;
 
@@ -91,21 +91,11 @@ export default function InputScreen({ navigation }) {
     const { valid, errors: validationErrors } = validateParams(params);
 
     if (!valid) {
-      // Map generic error messages to specific fields
-      const fieldErrors = {};
-      validationErrors.forEach((msg) => {
-        if (msg.includes('Age'))         fieldErrors.age = msg;
-        if (msg.includes('cholesterol') && msg.includes('Total')) fieldErrors.totalCholesterol = msg;
-        if (msg.includes('HDL'))         fieldErrors.hdlCholesterol = msg;
-        if (msg.includes('Systolic'))    fieldErrors.systolicBP = msg;
-        if (msg.includes('Race'))        fieldErrors.race = msg;
-        if (msg.includes('sex'))         fieldErrors.sex = msg;
-      });
-      setErrors(fieldErrors);
+      setErrors(validationErrors);
 
       Alert.alert(
         'Missing or Invalid Data',
-        validationErrors.join('\n\n'),
+        Object.values(validationErrors).join('\n\n'),
         [{ text: 'OK', style: 'default' }]
       );
       return;
@@ -113,18 +103,16 @@ export default function InputScreen({ navigation }) {
 
     setErrors({});
 
-    const group         = resolveGroup(params.race, params.sex);
-    const primaryRisk   = calculatePrimaryRisk(params);
-    const allRisks      = calculateAllGroupRisks(params);
-    const contributions = calculateRiskFactorContributions(group, params);
-    const riskClass     = classifyRisk(primaryRisk);
-    const recommendations = generateRecommendations(params, primaryRisk, contributions);
+    // At LDL-C 190 mg/dL or above, treatment is advised without a risk score.
+    const scored          = params.ldlCholesterol < SEVERE_LDL;
+    const risks           = scored ? calculateRisks(params) : null;
+    const contributions   = scored ? calculateRiskFactorContributions(params) : null;
+    const riskClass       = scored ? classifyRisk(risks.tenYear) : null;
+    const recommendations = generateRecommendations(params, risks, contributions);
 
     navigation.navigate('Results', {
       params,
-      group,
-      primaryRisk,
-      allRisks,
+      risks,
       contributions,
       riskClass,
       recommendations,
@@ -151,7 +139,7 @@ export default function InputScreen({ navigation }) {
         </TouchableOpacity>
         <Text style={styles.headerTitle}>ASCVD Risk Calculator</Text>
         <Text style={styles.headerSubtitle}>
-          ACC/AHA Pooled Cohort Equations — Goff 2014
+          AHA PREVENT Equations — 2026 ACC/AHA Categories
         </Text>
       </View>
 
@@ -198,16 +186,16 @@ export default function InputScreen({ navigation }) {
         {/* Demographics */}
         <FormSection
           title="Demographics"
-          subtitle="Required for PCE calculation"
+          subtitle="Required for the PREVENT calculation"
         >
           <NumericInput
             label="Age"
             value={age}
             onChangeText={setAge}
             unit="years"
-            min={40}
+            min={30}
             max={79}
-            hint="40–79 yrs"
+            hint="30–79 yrs"
             error={fieldError('age')}
           />
 
@@ -221,18 +209,8 @@ export default function InputScreen({ navigation }) {
             <Text style={styles.fieldError}>{fieldError('sex')}</Text>
           ) : null}
 
-          <ToggleGroup
-            label="Race / Ethnicity"
-            options={RACE_OPTIONS}
-            value={race}
-            onSelect={setRace}
-          />
-          {fieldError('race') ? (
-            <Text style={styles.fieldError}>{fieldError('race')}</Text>
-          ) : null}
-
           <InfoCard
-            text="Equations validated in White and African-American populations. For Hispanic or Asian patients, white race equations are used per ACC/AHA guidelines — results may underestimate true risk."
+            text="PREVENT does not use race. It estimates 10-year risk at ages 30–79 and also 30-year risk at ages 30–59."
           />
         </FormSection>
 
@@ -261,8 +239,22 @@ export default function InputScreen({ navigation }) {
             hint="20–100"
             error={fieldError('hdlCholesterol')}
           />
+          <NumericInput
+            label="LDL Cholesterol"
+            value={ldlCholesterol}
+            onChangeText={setLdlCholesterol}
+            unit="mg/dL"
+            hint="Guides treatment advice"
+            error={fieldError('ldlCholesterol')}
+          />
+          <BooleanToggle
+            label="On Statin Therapy?"
+            value={onStatin}
+            onChange={setOnStatin}
+            hint="Affects PREVENT calculation"
+          />
           <InfoCard
-            text="LDL-C is not directly used in the PCE formula — only total cholesterol and HDL-C are required."
+            text="The formula uses total and HDL cholesterol. LDL-C is used for the advice. At 190 mg/dL or above, treatment is advised without a risk score."
           />
         </FormSection>
 
@@ -285,7 +277,7 @@ export default function InputScreen({ navigation }) {
             label="On Antihypertensive Medication?"
             value={onBPMeds}
             onChange={setOnBPMeds}
-            hint="Affects PCE calculation"
+            hint="Affects PREVENT calculation"
           />
         </FormSection>
 
@@ -307,8 +299,18 @@ export default function InputScreen({ navigation }) {
             onChange={setDiabetic}
             hint="Type 1 or Type 2"
           />
+          <NumericInput
+            label="eGFR (Kidney Function)"
+            value={egfr}
+            onChangeText={setEgfr}
+            unit="mL/min"
+            min={15}
+            max={140}
+            hint="15–140"
+            error={fieldError('egfr')}
+          />
           <InfoCard
-            text="The PCE is for primary prevention — not for patients with established ASCVD (prior MI, stroke, PCI/CABG, angina). Those patients are already high-risk by definition."
+            text="PREVENT is for primary prevention. Do not use it for patients with established ASCVD (prior MI, stroke, PCI/CABG, angina) or familial hypercholesterolemia."
           />
         </FormSection>
 
@@ -336,7 +338,7 @@ export default function InputScreen({ navigation }) {
             value={cac}
             onChangeText={setCac}
             unit="Agatston"
-            hint="0 = very low risk"
+            hint="0 = no calcium found"
           />
           <NumericInput
             label="BMI"
@@ -346,7 +348,7 @@ export default function InputScreen({ navigation }) {
             hint="≥27 = SELECT eligible"
           />
           <InfoCard
-            text="Advanced markers are not used in the PCE formula itself, but guide shared decision-making for statin therapy in borderline-risk patients and inform personalized recommendations."
+            text="Advanced markers are not part of the formula. They help personalize the treatment decision, and a CAC score of 100 or more changes the statin advice."
           />
         </FormSection>
 
@@ -361,7 +363,7 @@ export default function InputScreen({ navigation }) {
 
         <Text style={styles.disclaimer}>
           For clinical decision support only. Not a substitute for individualized medical judgment.
-          ACC/AHA Pooled Cohort Equations (Goff 2014).
+          AHA PREVENT equations (Khan 2024).
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
