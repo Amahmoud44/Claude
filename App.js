@@ -14,7 +14,8 @@ export default function App() {
       <NavigationContainer>
         <Stack.Navigator
           initialRouteName="Input"
-          screenOptions={{ headerShown: false }}
+          // flex: 1 keeps each screen the height of the window, so its content can scroll on the web.
+          screenOptions={{ headerShown: false, cardStyle: { flex: 1 } }}
         >
           <Stack.Screen name="Input"   component={InputScreen} />
           <Stack.Screen name="Results" component={ResultsScreen} />

@@ -17,6 +17,7 @@ import {
   ToggleGroup,
   BooleanToggle,
   InfoCard,
+  WebTestingNotice,
 } from '../components/FormField';
 import { validateParams, calculateRisks, calculateRiskFactorContributions,
   generateRecommendations, classifyRisk, SEVERE_LDL } from '../utils/ascvdCalculator';
@@ -183,6 +184,8 @@ export default function InputScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        <WebTestingNotice />
+
         {/* Demographics */}
         <FormSection
           title="Demographics"
@@ -352,6 +355,14 @@ export default function InputScreen({ navigation }) {
           />
         </FormSection>
 
+        {Object.keys(errors).length > 0 && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorBoxText}>
+              {['Please check:', ...Object.values(errors)].join('\n')}
+            </Text>
+          </View>
+        )}
+
         {/* Calculate Button */}
         <TouchableOpacity
           style={styles.calcButton}
@@ -374,18 +385,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.offWhite,
-    ...(Platform.OS === 'web' ? { height: '100vh', overflow: 'hidden' } : {}),
   },
   header: {
     backgroundColor: COLORS.primary,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : 52,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 12 : Platform.OS === 'web' ? 16 : 52,
     paddingBottom: SPACING.md,
     paddingHorizontal: SPACING.md,
     ...SHADOW.medium,
   },
   infoButton: {
     position: 'absolute',
-    top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 10 : 50,
+    top: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 10 : Platform.OS === 'web' ? 14 : 50,
     left: SPACING.md,
     width: 28,
     height: 28,
@@ -490,6 +500,17 @@ const styles = StyleSheet.create({
     fontSize: FONTS.sizes.xs,
     color: COLORS.danger,
     marginTop: -SPACING.xs,
+  },
+  errorBox: {
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+  },
+  errorBoxText: {
+    fontSize: FONTS.sizes.sm,
+    lineHeight: 20,
+    color: COLORS.danger,
   },
   calcButton: {
     backgroundColor: COLORS.primary,
