@@ -279,13 +279,19 @@ function lipidRecommendation(params, risks) {
       'Class 2a');
   }
 
-  if (age <= 59 && (ldlCholesterol >= 160 || risks.thirtyYear >= 10)) {
+  // The LDL-C rule has no upper age limit of its own (after 75, the advice above applies).
+  // The 30-year rule only applies at ages 30-59, where a 30-year score exists.
+  const highLDL = ldlCholesterol >= 160;
+  if (highLDL || risks.thirtyYear >= 10) {
     const reasons = [];
-    if (ldlCholesterol >= 160) reasons.push('LDL-C is 160–189 mg/dL');
+    if (highLDL) reasons.push('LDL-C is 160–189 mg/dL');
     if (risks.thirtyYear >= 10) reasons.push('30-year risk is 10% or higher');
     return rec('medium', 'Consider a Moderate-Intensity Statin',
-      'Your risk over the next 10 years is low, but your long-term risk may be higher. Ask your ' +
-      'doctor whether starting a statin early makes sense for you.',
+      highLDL
+        ? 'Your risk over the next 10 years is low, but your LDL ("bad") cholesterol is high. Ask ' +
+          'your doctor whether a statin makes sense for you.'
+        : 'Your risk over the next 10 years is low, but your long-term risk may be higher. Ask your ' +
+          'doctor whether starting a statin early makes sense for you.',
       `10-year risk is low, but ${reasons.join(' and ')}. Moderate-intensity statin is ` +
       'reasonable to reduce long-term exposure, after a benefit-risk discussion.',
       'Class 2a');
