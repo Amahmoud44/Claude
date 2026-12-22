@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import { WebTestingNotice } from '../components/FormField';
 import { describeCAC } from '../utils/ascvdCalculator';
 import { COLORS, FONTS, SPACING, RADIUS, SHADOW } from '../utils/theme';
 
@@ -704,6 +705,17 @@ export default function ResultsScreen({ navigation, route }) {
     recommendations,
   } = route.params;
 
+  // On the web, make the browser's Back button return to the form instead of leaving the page.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const onBack = () => navigation.goBack();
+    window.history.pushState({ screen: 'results' }, '');
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, [navigation]);
+
+  const goBack = () => (Platform.OS === 'web' ? window.history.back() : navigation.goBack());
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.primaryDark} />
@@ -712,7 +724,7 @@ export default function ResultsScreen({ navigation, route }) {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.goBack()}
+          onPress={goBack}
           activeOpacity={0.8}
         >
           <Text style={styles.backText}>← Recalculate</Text>
@@ -728,6 +740,8 @@ export default function ResultsScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <WebTestingNotice />
+
         {/* Patient summary */}
         <PatientSummary params={params} />
 
@@ -784,11 +798,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.offWhite,
-    ...(Platform.OS === 'web' ? { height: '100vh', overflow: 'hidden' } : {}),
+    ...(Platform.OS === 'web' ? { height: '100dvh', overflow: 'hidden' } : {}),
   },
   header: {
     backgroundColor: COLORS.primary,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : 52,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : Platform.OS === 'web' ? 16 : 52,
     paddingBottom: SPACING.md,
     paddingHorizontal: SPACING.md,
     ...SHADOW.medium,

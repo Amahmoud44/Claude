@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
+import { Platform, View, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { COLORS, FONTS, SPACING, RADIUS } from '../utils/theme';
 
 export function FormSection({ title, subtitle, children }) {
@@ -89,7 +89,49 @@ export function InfoCard({ text }) {
   );
 }
 
+/** Shown only on the public web page, at the top of both screens. */
+export function WebTestingNotice() {
+  if (Platform.OS !== 'web') return null;
+  return (
+    <View style={styles.notice}>
+      <Text style={styles.noticeTitle}>Test version</Text>
+      <Text style={styles.noticeText}>
+        This calculator is still being tested. It is for education and for use by clinicians. It
+        does not replace medical judgment, so do not start, stop or change treatment based on it.
+        What you enter stays on your device.
+      </Text>
+      <Text style={styles.noticeLink} href="https://ahmedmahmoudmd.org/" accessibilityRole="link">
+        ahmedmahmoudmd.org
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  notice: {
+    backgroundColor: '#fff8e1',
+    borderColor: '#c99636',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    padding: SPACING.md,
+    gap: SPACING.xs,
+  },
+  noticeTitle: {
+    fontSize: FONTS.sizes.md,
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  noticeText: {
+    fontSize: FONTS.sizes.sm,
+    lineHeight: 20,
+    color: COLORS.text,
+  },
+  noticeLink: {
+    alignSelf: 'flex-start',
+    fontSize: FONTS.sizes.sm,
+    color: COLORS.primary,
+    textDecorationLine: 'underline',
+  },
   section: {
     marginBottom: SPACING.lg,
     backgroundColor: COLORS.white,
@@ -153,6 +195,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
     paddingVertical: SPACING.sm,
     fontSize: FONTS.sizes.lg,
     color: COLORS.text,
