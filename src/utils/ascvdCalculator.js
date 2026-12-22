@@ -1,401 +1,304 @@
 /**
- * ACC/AHA 2013 Pooled Cohort Equations for 10-Year ASCVD Risk
- * Based on: Goff DC Jr, et al. 2013 ACC/AHA Guideline on the Assessment of
- * Cardiovascular Risk. J Am Coll Cardiol. 2014;63(25 Pt B):2935-59.
+ * Risk categories, input checks and prevention advice built on PREVENT-ASCVD.
  *
- * Full Table A coefficients including all interaction terms.
- *
- * Validated against clinical vignette (age 55, TC 213, HDL 50, SBP 120 untreated,
- * non-smoker, no DM): White male 5.38%, White female 2.05%, AA male 6.07%, AA female 3.03%
+ * Lipid advice follows the 2026 ACC/AHA dyslipidemia guideline
+ * (https://doi.org/10.1161/CIR.0000000000001423). The equations are in prevent.js.
  */
+import { tenYearRisk, thirtyYearRisk } from './prevent.js';
 
-/**
- * Coefficients for each race-sex group from Table A (Goff 2014)
- *
- * Note on AA Female: The 4.475 coefficient is for ln(Age) × ln(HDL-C),
- * consistent with the original Goff 2014 Table A specification.
- */
-const COEFFICIENTS = {
-  whiteMale: {
-    lnAge:                   12.344,
-    lnAge2:                  0,
-    lnTC:                    11.853,
-    lnAgeLnTC:               -2.664,
-    lnHDL:                   -7.990,
-    lnAgeLnHDL:              1.769,
-    lnTreatedSBP:            1.797,
-    lnAgeLnTreatedSBP:       0,
-    lnUntreatedSBP:          1.764,
-    lnAgeLnUntreatedSBP:     0,
-    smoking:                 7.837,
-    lnAgeSmoking:            -1.795,
-    dm:                      0.658,
-    mean:                    61.18,
-    s0:                      0.9144,
-  },
+const LIPID_GUIDELINE = '2026 ACC/AHA Dyslipidemia Guideline';
 
-  whiteFemale: {
-    lnAge:                   -29.799,
-    lnAge2:                  4.884,
-    lnTC:                    13.540,
-    lnAgeLnTC:               -3.114,
-    lnHDL:                   -13.578,
-    lnAgeLnHDL:              3.149,
-    lnTreatedSBP:            2.019,
-    lnAgeLnTreatedSBP:       0,
-    lnUntreatedSBP:          1.957,
-    lnAgeLnUntreatedSBP:     0,
-    smoking:                 7.574,
-    lnAgeSmoking:            -1.665,
-    dm:                      0.661,
-    mean:                    -29.18,
-    s0:                      0.9665,
-  },
+/** LDL-C at or above this is treated directly, without a risk score. */
+export const SEVERE_LDL = 190;
 
-  aaMale: {
-    lnAge:                   2.469,
-    lnAge2:                  0,
-    lnTC:                    0.302,
-    lnAgeLnTC:               0,
-    lnHDL:                   -0.307,
-    lnAgeLnHDL:              0,
-    lnTreatedSBP:            1.916,
-    lnAgeLnTreatedSBP:       0,
-    lnUntreatedSBP:          1.809,
-    lnAgeLnUntreatedSBP:     0,
-    smoking:                 0.549,
-    lnAgeSmoking:            0,
-    dm:                      0.645,
-    mean:                    19.54,
-    s0:                      0.8954,
-  },
+const round1 = (value) => +value.toFixed(1);
 
-  // Per Goff 2014 Table A: 4.475 is the coefficient for ln(Age) × ln(HDL-C)
-  aaFemale: {
-    lnAge:                   17.114,
-    lnAge2:                  0,
-    lnTC:                    0.940,
-    lnAgeLnTC:               0,
-    lnHDL:                   -18.920,
-    lnAgeLnHDL:              4.475,
-    lnTreatedSBP:            29.291,
-    lnAgeLnTreatedSBP:       -6.432,
-    lnUntreatedSBP:          27.820,
-    lnAgeLnUntreatedSBP:     -6.087,
-    smoking:                 0.691,
-    lnAgeSmoking:            0,
-    dm:                      0.874,
-    mean:                    86.61,
-    s0:                      0.9533,
-  },
-};
-
-/**
- * Calculate the individual sum of coefficients × risk factor values.
- *
- * @param {string} group  - 'whiteMale' | 'whiteFemale' | 'aaMale' | 'aaFemale'
- * @param {object} params - Clinical parameters
- * @returns {number} Individual sum
- */
-function calculateIndividualSum(group, params) {
-  const c = COEFFICIENTS[group];
-  const { age, totalCholesterol, hdlCholesterol, systolicBP, onBPMeds, smoker, diabetic } = params;
-
-  const lnAge  = Math.log(age);
-  const lnTC   = Math.log(totalCholesterol);
-  const lnHDL  = Math.log(hdlCholesterol);
-  const lnSBP  = Math.log(systolicBP);
-  const smoke  = smoker   ? 1 : 0;
-  const dmBin  = diabetic ? 1 : 0;
-
-  let sum = 0;
-
-  sum += c.lnAge * lnAge;
-
-  if (c.lnAge2)    sum += c.lnAge2 * lnAge * lnAge;
-  sum += c.lnTC * lnTC;
-  if (c.lnAgeLnTC) sum += c.lnAgeLnTC * lnAge * lnTC;
-
-  sum += c.lnHDL * lnHDL;
-  if (c.lnAgeLnHDL) sum += c.lnAgeLnHDL * lnAge * lnHDL;
-
-  if (onBPMeds) {
-    sum += c.lnTreatedSBP * lnSBP;
-    if (c.lnAgeLnTreatedSBP) sum += c.lnAgeLnTreatedSBP * lnAge * lnSBP;
-  } else {
-    sum += c.lnUntreatedSBP * lnSBP;
-    if (c.lnAgeLnUntreatedSBP) sum += c.lnAgeLnUntreatedSBP * lnAge * lnSBP;
-  }
-
-  sum += c.smoking * smoke;
-  if (c.lnAgeSmoking) sum += c.lnAgeSmoking * lnAge * smoke;
-
-  sum += c.dm * dmBin;
-
-  return sum;
-}
-
-/**
- * Calculate 10-year ASCVD risk for a given race-sex group.
- * Formula: risk = 1 - S0^exp(individualSum - mean)
- *
- * @param {string} group
- * @param {object} params
- * @returns {number} Risk as decimal (0–1)
- */
-function calculateGroupRisk(group, params) {
-  const c = COEFFICIENTS[group];
-  const individualSum = calculateIndividualSum(group, params);
-  const risk = 1 - Math.pow(c.s0, Math.exp(individualSum - c.mean));
-  return Math.max(0, Math.min(1, risk));
-}
-
-/**
- * Calculate 10-year ASCVD risk for all four race-sex groups.
- *
- * @param {object} params - Clinical parameters
- * @returns {object} { whiteMale, whiteFemale, aaMale, aaFemale } as percentages
- */
-export function calculateAllGroupRisks(params) {
+/** Risk percentages to one decimal place, as shown on screen and used for categories. */
+export function calculateRisks(params) {
+  const thirty = thirtyYearRisk(params);
   return {
-    whiteMale:   +(calculateGroupRisk('whiteMale',   params) * 100).toFixed(2),
-    whiteFemale: +(calculateGroupRisk('whiteFemale', params) * 100).toFixed(2),
-    aaMale:      +(calculateGroupRisk('aaMale',      params) * 100).toFixed(2),
-    aaFemale:    +(calculateGroupRisk('aaFemale',    params) * 100).toFixed(2),
+    tenYear: round1(tenYearRisk(params)),
+    thirtyYear: thirty === null ? null : round1(thirty),
   };
 }
 
 /**
- * Get the primary risk for the patient's own race-sex group.
- *
- * @param {object} params - Clinical parameters including race and sex
- * @returns {number} Risk percentage (2 decimal places)
- */
-export function calculatePrimaryRisk(params) {
-  const group = resolveGroup(params.race, params.sex);
-  return +(calculateGroupRisk(group, params) * 100).toFixed(2);
-}
-
-/**
- * Resolve the race-sex group key.
- * For races other than white/AA, guidelines recommend using white equations.
- */
-export function resolveGroup(race, sex) {
-  if (race === 'white' && sex === 'male')        return 'whiteMale';
-  if (race === 'white' && sex === 'female')      return 'whiteFemale';
-  if (race === 'aa' && sex === 'male')           return 'aaMale';
-  if (race === 'aa' && sex === 'female')         return 'aaFemale';
-  // Other races: use white equations per ACC/AHA guidance
-  return sex === 'male' ? 'whiteMale' : 'whiteFemale';
-}
-
-/**
- * Classify 10-year risk per ACC/AHA 2018/2019 categories.
- *   Low:          < 5%
- *   Borderline:   5–7.4%
- *   Intermediate: 7.5–19.9%
- *   High:         ≥ 20%
+ * Classify 10-year PREVENT-ASCVD risk (2026 ACC/AHA categories).
+ *   Low: < 3%   Borderline: 3 to < 5%   Intermediate: 5 to < 10%   High: >= 10%
  */
 export function classifyRisk(riskPercent) {
-  if (riskPercent < 5) {
+  if (riskPercent < 3) {
     return {
       category: 'Low',
       color: '#27ae60',
       bgColor: '#eafaf1',
       borderColor: '#2ecc71',
-      description:
-        'Less than 5% chance of a cardiovascular event over the next 10 years.',
-      recommendation:
-        'Emphasize heart-healthy lifestyle. Statin therapy may not be required unless risk-enhancing factors are present.',
+      description: 'Less than 3% chance of a heart attack or stroke over the next 10 years.',
     };
-  } else if (riskPercent < 7.5) {
+  } else if (riskPercent < 5) {
     return {
       category: 'Borderline',
       color: '#d4ac0d',
       bgColor: '#fef9e7',
       borderColor: '#f39c12',
-      description:
-        '5–7.4% chance. Risk-enhancing factors should guide shared decision-making.',
-      recommendation:
-        'Discuss risk-enhancing factors (hs-CRP, Lp(a), CAC). Moderate-intensity statin may be considered.',
+      description: '3% to under 5% chance of a heart attack or stroke over the next 10 years.',
     };
-  } else if (riskPercent < 20) {
+  } else if (riskPercent < 10) {
     return {
       category: 'Intermediate',
       color: '#e67e22',
       bgColor: '#fef0e7',
       borderColor: '#e67e22',
-      description:
-        '7.5–19.9% chance. Statin therapy is generally recommended (ACC/AHA 2018).',
-      recommendation:
-        'Initiate moderate-to-high intensity statin. Address modifiable risk factors aggressively.',
-    };
-  } else {
-    return {
-      category: 'High',
-      color: '#c0392b',
-      bgColor: '#fdedec',
-      borderColor: '#e74c3c',
-      description:
-        '≥20% chance. Equivalent to established cardiovascular disease risk.',
-      recommendation:
-        'High-intensity statin therapy strongly recommended. Consider additional agents (ezetimibe, PCSK9i). Aggressive lifestyle modification.',
+      description: '5% to under 10% chance of a heart attack or stroke over the next 10 years.',
     };
   }
-}
-
-/**
- * Calculate risk factor contributions — how much each factor adds to risk.
- * Computed as risk reduction if that factor were at "optimal" level.
- *
- * Optimal values: TC 170, HDL 55, SBP 110 untreated, non-smoker, no DM
- *
- * @param {string} group
- * @param {object} params
- * @returns {object} Contributions per factor (percentage points)
- */
-export function calculateRiskFactorContributions(group, params) {
-  const baseRisk = calculateGroupRisk(group, params) * 100;
-
-  const riskWithout = (overrides) =>
-    calculateGroupRisk(group, { ...params, ...overrides }) * 100;
-
-  const smokingContrib = params.smoker
-    ? +(baseRisk - riskWithout({ smoker: false })).toFixed(1)
-    : 0;
-
-  const dmContrib = params.diabetic
-    ? +(baseRisk - riskWithout({ diabetic: false })).toFixed(1)
-    : 0;
-
-  const tcContrib = params.totalCholesterol > 170
-    ? +(baseRisk - riskWithout({ totalCholesterol: 170 })).toFixed(1)
-    : 0;
-
-  const hdlContrib = params.hdlCholesterol < 55
-    ? +(baseRisk - riskWithout({ hdlCholesterol: 55 })).toFixed(1)
-    : 0;
-
-  const bpContrib = params.systolicBP > 110 || params.onBPMeds
-    ? +(baseRisk - riskWithout({ systolicBP: 110, onBPMeds: false })).toFixed(1)
-    : 0;
-
-  const optimalRisk = +riskWithout({
-    totalCholesterol: 170,
-    hdlCholesterol: 55,
-    systolicBP: 110,
-    onBPMeds: false,
-    smoker: false,
-    diabetic: false,
-  }).toFixed(1);
-
   return {
-    smoking: smokingContrib,
-    diabetes: dmContrib,
-    cholesterol: tcContrib,
-    hdl: hdlContrib,
-    bloodPressure: bpContrib,
-    optimal: optimalRisk,
-    base: +baseRisk.toFixed(1),
+    category: 'High',
+    color: '#c0392b',
+    bgColor: '#fdedec',
+    borderColor: '#e74c3c',
+    description: '10% or higher chance of a heart attack or stroke over the next 10 years.',
   };
 }
 
 /**
- * Validate input parameters are within acceptable ranges for the PCE.
- *
- * @param {object} params
- * @returns {{ valid: boolean, errors: string[] }}
+ * How much higher the estimate is than for the same person with each factor at a
+ * reference level (TC 170, HDL 55, SBP 110 untreated, eGFR 90, non-smoker, no diabetes).
+ * This compares people; it does not predict the effect of treatment.
  */
-export function validateParams(params) {
-  const errors = [];
+export function calculateRiskFactorContributions(params) {
+  const base = tenYearRisk(params);
+  const excess = (overrides) => round1(base - tenYearRisk({ ...params, ...overrides }));
 
-  if (!params.age || params.age < 40 || params.age > 79) {
-    errors.push('Age must be between 40 and 79 years (PCE validated range).');
-  }
-  if (!params.totalCholesterol || params.totalCholesterol < 130 || params.totalCholesterol > 320) {
-    errors.push('Total cholesterol must be between 130 and 320 mg/dL.');
-  }
-  if (!params.hdlCholesterol || params.hdlCholesterol < 20 || params.hdlCholesterol > 100) {
-    errors.push('HDL cholesterol must be between 20 and 100 mg/dL.');
-  }
-  if (!params.systolicBP || params.systolicBP < 90 || params.systolicBP > 200) {
-    errors.push('Systolic BP must be between 90 and 200 mmHg.');
-  }
-  if (!params.race) {
-    errors.push('Race/ethnicity is required.');
-  }
-  if (!params.sex) {
-    errors.push('Biological sex is required.');
-  }
-
-  return { valid: errors.length === 0, errors };
+  return {
+    smoking:       params.smoker ? excess({ smoker: false }) : 0,
+    diabetes:      params.diabetic ? excess({ diabetic: false }) : 0,
+    cholesterol:   params.totalCholesterol > 170 ? excess({ totalCholesterol: 170 }) : 0,
+    hdl:           params.hdlCholesterol < 55 ? excess({ hdlCholesterol: 55 }) : 0,
+    bloodPressure: params.systolicBP > 110 || params.onBPMeds
+      ? excess({ systolicBP: 110, onBPMeds: false }) : 0,
+    kidney:        params.egfr < 90 ? excess({ egfr: 90 }) : 0,
+    optimal: round1(tenYearRisk({
+      ...params,
+      totalCholesterol: 170,
+      hdlCholesterol: 55,
+      systolicBP: 110,
+      egfr: 90,
+      onBPMeds: false,
+      onStatin: false,
+      smoker: false,
+      diabetic: false,
+    })),
+    base: round1(base),
+  };
 }
 
 /**
- * Generate evidence-based prevention recommendations.
- * Cites: SPRINT, PREDIMED, EMPA-REG OUTCOME, SELECT trials.
+ * Check the inputs. Returns one message per invalid field, keyed by field name.
+ *
+ * With LDL-C >= 190 mg/dL no score is calculated, so only age and LDL-C are checked.
+ */
+export function validateParams(params) {
+  const errors = {};
+  const checkRange = (field, label, min, max, unit) => {
+    const value = params[field];
+    if (!(value >= min && value <= max)) {
+      errors[field] = `${label} must be between ${min} and ${max} ${unit}.`;
+    }
+  };
+
+  checkRange('age', 'Age', 30, 79, 'years');
+  checkRange('ldlCholesterol', 'LDL cholesterol', 10, 600, 'mg/dL');
+
+  if (!(params.ldlCholesterol >= SEVERE_LDL)) {
+    checkRange('totalCholesterol', 'Total cholesterol', 130, 320, 'mg/dL');
+    checkRange('hdlCholesterol', 'HDL cholesterol', 20, 100, 'mg/dL');
+    checkRange('systolicBP', 'Systolic BP', 90, 200, 'mmHg');
+    checkRange('egfr', 'eGFR', 15, 140, 'mL/min/1.73 m²');
+    if (!params.sex) {
+      errors.sex = 'Biological sex is required.';
+    }
+    if (!errors.ldlCholesterol && !errors.totalCholesterol
+        && params.ldlCholesterol >= params.totalCholesterol) {
+      errors.ldlCholesterol = 'LDL cholesterol must be lower than total cholesterol.';
+    }
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
+/** Meaning of a coronary calcium score under the 2026 guideline. */
+export function describeCAC(cac) {
+  if (cac < 1) {
+    return {
+      level: 'none',
+      status: 'CAC = 0',
+      implication:
+        'No calcified plaque found. If the statin decision is uncertain, deferring therapy and ' +
+        'rechecking later may be reasonable. This is less reassuring in smokers, people with ' +
+        'diabetes, or those with a strong family history.',
+    };
+  } else if (cac < 100) {
+    return {
+      level: 'mild',
+      status: 'CAC 1–99 (Mild)',
+      implication:
+        'Moderate-intensity statin is reasonable. Goals: LDL-C <100 and non-HDL-C <130 mg/dL ' +
+        '(Class 2a). At or above the 75th percentile for age, sex and race, use the goals for ' +
+        'CAC 100–299 instead.',
+    };
+  } else if (cac < 300) {
+    return {
+      level: 'significant',
+      status: 'CAC 100–299 (Moderate)',
+      implication:
+        'LDL-C-lowering therapy is recommended. Goals: ≥50% LDL-C reduction, LDL-C <70 and ' +
+        'non-HDL-C <100 mg/dL (Class 1).',
+    };
+  } else if (cac < 1000) {
+    return {
+      level: 'significant',
+      status: 'CAC 300–999 (Severe)',
+      implication:
+        'LDL-C-lowering therapy is recommended. Goals: ≥50% LDL-C reduction, LDL-C <70 and ' +
+        'non-HDL-C <100 mg/dL (Class 1). An optional goal of LDL-C <55 and non-HDL-C <85 mg/dL ' +
+        'is reasonable (Class 2a).',
+    };
+  }
+  return {
+    level: 'significant',
+    status: 'CAC ≥1,000 (Extensive)',
+    implication:
+      'LDL-C-lowering therapy is recommended. Goals: ≥50% LDL-C reduction, LDL-C <55 and ' +
+      'non-HDL-C <85 mg/dL (Class 1).',
+  };
+}
+
+/**
+ * Choose the one lipid recommendation that applies. The order matters: findings that
+ * settle treatment by themselves come before the 10-year risk category.
+ */
+function lipidRecommendation(params, risks) {
+  const { age, ldlCholesterol, diabetic, egfr, cac } = params;
+  let note = '';
+  if (params.onStatin) {
+    note = ' Already on a statin: compare the current dose and LDL-C with these goals.';
+  } else if (ldlCholesterol < 70) {
+    note = ' LDL-C is already below 70 mg/dL. The guideline\'s risk-based statin advice covers ' +
+      'LDL-C 70–189 mg/dL, so individualize.';
+  }
+  const rec = (priority, title, body, strength) => ({
+    category: 'Lipid-Lowering Therapy',
+    priority,
+    icon: 'medical-bag',
+    title,
+    body: body + note,
+    evidence: `${LIPID_GUIDELINE} (${strength})`,
+  });
+
+  if (ldlCholesterol >= SEVERE_LDL) {
+    return rec('high', 'Severe Hypercholesterolemia: Maximally Tolerated Statin',
+      'Exclude secondary causes and assess for familial hypercholesterolemia. Start a maximally ' +
+      'tolerated statin and add therapy as needed. Goal: LDL-C <100 mg/dL, or <70 mg/dL with ' +
+      'familial hypercholesterolemia and coronary calcium.',
+      'Class 1');
+  }
+
+  const cacInfo = cac == null ? null : describeCAC(cac);
+  if (cacInfo && cacInfo.level === 'significant') {
+    return rec('high', 'LDL-C Lowering for Coronary Calcium', cacInfo.implication, 'Class 1');
+  }
+
+  if (age > 75) {
+    return rec('medium', 'Statin Therapy After Age 75: Shared Decision',
+      'Moderate-intensity statin may be reasonable when life expectancy is at least 2.5 years, ' +
+      'after discussing benefits, frailty, other conditions and preferences. If uncertain, CAC ' +
+      'can identify people unlikely to benefit.',
+      diabetic ? 'Class 2b with diabetes' : 'Class 2a');
+  }
+
+  const category = classifyRisk(risks.tenYear).category;
+
+  if (category === 'High') {
+    return rec('high', 'High-Intensity Statin Therapy',
+      'High-intensity statin (rosuvastatin 20–40 mg or atorvastatin 40–80 mg). Goals: ≥50% ' +
+      'LDL-C reduction, LDL-C <70 and non-HDL-C <100 mg/dL.',
+      'Class 1 for the statin; Class 2a for the goals');
+  }
+
+  if (diabetic && age >= 40) {
+    return rec('high', 'Diabetes: At Least Moderate-Intensity Statin',
+      'Moderate-intensity statin is recommended at ages 40–75 whatever the risk score. Goal: ' +
+      'LDL-C <100 mg/dL. With multiple ASCVD risk factors, a high-intensity statin with a goal ' +
+      'of LDL-C <70 mg/dL is reasonable (Class 2a).',
+      'Class 1');
+  }
+
+  if (category === 'Intermediate') {
+    return rec('high', 'At Least Moderate-Intensity Statin',
+      'Moderate-intensity statin (atorvastatin 10–20 mg, rosuvastatin 5–10 mg) or stronger. ' +
+      'Goals: ≥30–49% LDL-C reduction, LDL-C <100 and non-HDL-C <130 mg/dL. If uncertain, a ' +
+      'CAC score can help decide.',
+      'Class 1 for the statin; Class 2a for the goals');
+  }
+
+  if (egfr < 60 && age >= 40) {
+    return rec('high', 'Chronic Kidney Disease: Statin Therapy',
+      'If reduced kidney function is confirmed as stage 3 CKD (eGFR 30–59 for 3 months or ' +
+      'more), a statin is indicated at ages 40–75 whatever the risk score. For eGFR below 30, ' +
+      'individualize with nephrology input.',
+      'Class 1 for stage 3 CKD');
+  }
+
+  if (category === 'Borderline') {
+    return rec('medium', 'Moderate-Intensity Statin: Shared Decision',
+      'Moderate-intensity statin is reasonable after reviewing risk enhancers and preferences. ' +
+      'Goals: ≥30–49% LDL-C reduction, LDL-C <100 and non-HDL-C <130 mg/dL. If uncertain, a ' +
+      'CAC score can help decide.',
+      'Class 2a');
+  }
+
+  if (age <= 59 && (ldlCholesterol >= 160 || risks.thirtyYear >= 10)) {
+    const reasons = [];
+    if (ldlCholesterol >= 160) reasons.push('LDL-C is 160–189 mg/dL');
+    if (risks.thirtyYear >= 10) reasons.push('30-year risk is 10% or higher');
+    return rec('medium', 'Consider a Moderate-Intensity Statin',
+      `10-year risk is low, but ${reasons.join(' and ')}. Moderate-intensity statin is ` +
+      'reasonable to reduce long-term exposure, after a benefit-risk discussion.',
+      'Class 2a');
+  }
+
+  return rec('low', 'Healthy Lifestyle First',
+    'Diet, activity, weight and not smoking are the focus. Reassess risk periodically.' +
+    (diabetic ? ' With long-standing diabetes at ages 20–39, a statin may be considered (Class 2b).' : ''),
+    'Class 1 for lifestyle counseling');
+}
+
+/**
+ * Generate the prevention plan.
  *
  * @param {object} params - Clinical parameters
- * @param {number} riskPercent - 10-year risk percentage
- * @param {object} contributions - Risk factor contributions
- * @returns {object[]} Array of recommendation objects
+ * @param {object|null} risks - From calculateRisks; null when LDL-C >= 190 mg/dL
+ * @param {object|null} contributions - From calculateRiskFactorContributions
  */
-export function generateRecommendations(params, riskPercent, contributions) {
-  const recs = [];
-  const classify = classifyRisk(riskPercent);
-
-  // Statin therapy
-  if (riskPercent >= 20) {
-    recs.push({
-      category: 'Lipid-Lowering Therapy',
-      priority: 'high',
-      icon: 'medical-bag',
-      title: 'High-Intensity Statin Therapy',
-      body:
-        'High-intensity statin (rosuvastatin 20–40 mg or atorvastatin 40–80 mg) is strongly ' +
-        'recommended. If LDL-C remains ≥70 mg/dL on maximally tolerated statin, add ezetimibe; ' +
-        'if still ≥70 mg/dL, consider PCSK9 inhibitor.',
-      evidence: 'ACC/AHA 2018 Cholesterol Guideline (Class I, Level A)',
-    });
-  } else if (riskPercent >= 7.5) {
-    recs.push({
-      category: 'Lipid-Lowering Therapy',
-      priority: 'high',
-      icon: 'medical-bag',
-      title: 'Moderate-to-High Intensity Statin',
-      body:
-        'Moderate-intensity statin (atorvastatin 10–20 mg, rosuvastatin 5–10 mg) recommended. ' +
-        'Escalate to high-intensity if risk-enhancing factors present. Target ≥50% LDL-C reduction.',
-      evidence: 'ACC/AHA 2018 Cholesterol Guideline (Class I, Level A)',
-    });
-  } else if (riskPercent >= 5) {
-    recs.push({
-      category: 'Lipid-Lowering Therapy',
-      priority: 'medium',
-      icon: 'medical-bag',
-      title: 'Statin Therapy — Shared Decision-Making',
-      body:
-        'Moderate-intensity statin may be considered after clinician-patient discussion of ' +
-        'net benefit, risk-enhancing factors (hs-CRP, Lp(a), CAC), and patient preferences.',
-      evidence: 'ACC/AHA 2018 Cholesterol Guideline (Class IIb, Level A)',
-    });
-  }
+export function generateRecommendations(params, risks, contributions) {
+  const elevated = !risks || risks.tenYear >= 5;
+  const recs = [lipidRecommendation(params, risks)];
 
   // Blood pressure
   if (params.systolicBP >= 130 || params.onBPMeds) {
-    const sprintBody =
-      'Target SBP <130 mmHg with lifestyle and pharmacotherapy. ' +
-      'The SPRINT trial (2015) demonstrated a 25% relative reduction in major cardiovascular ' +
-      'events with intensive BP control (SBP <120 mmHg) vs. standard (SBP <140 mmHg) ' +
-      'in non-diabetic adults at high CVD risk (N=9,361; NNT≈61 over 3.26 years).';
-
     recs.push({
       category: 'Blood Pressure Control',
       priority: params.systolicBP >= 160 ? 'high' : 'medium',
       icon: 'heart-pulse',
       title: 'Blood Pressure Optimization',
-      body: sprintBody,
-      evidence: 'SPRINT Trial (NEJM 2015; 373:2103-2116); JNC-8; ACC/AHA 2017 HTN Guidelines',
+      body:
+        'Target BP <130/80 mmHg for most adults. For BP 130–139/80–89 mmHg, the 2025 guideline ' +
+        'uses a PREVENT total CVD risk of 7.5% or higher to guide medication. Total CVD includes ' +
+        'heart failure, so it is a different score from the ASCVD risk shown here. ' +
+        'SPRINT (2015) found 25% fewer major cardiovascular events with intensive control ' +
+        '(SBP <120 vs. <140 mmHg) in high-risk adults without diabetes.',
+      evidence: '2025 AHA/ACC High Blood Pressure Guideline; SPRINT (NEJM 2015; 373:2103-2116)',
     });
   }
 
@@ -408,9 +311,10 @@ export function generateRecommendations(params, riskPercent, contributions) {
       title: 'Smoking Cessation — Highest Priority Intervention',
       body:
         'Smoking cessation is the single most effective preventive intervention available. ' +
-        `Eliminates ~${contributions.smoking}% point risk contribution. Combination of ` +
-        'varenicline + counseling achieves 3-month abstinence in ~33% vs 9% with placebo. ' +
-        'Risk approaches that of a non-smoker within 1–2 years.',
+        (contributions
+          ? `Smoking accounts for about ${contributions.smoking} percentage points of this estimate. `
+          : '') +
+        'Combining varenicline with counseling improves quit rates.',
       evidence: 'Cochrane Review 2016; ACC/AHA 2019 Primary Prevention Guideline',
     });
   }
@@ -418,16 +322,16 @@ export function generateRecommendations(params, riskPercent, contributions) {
   // Diet (PREDIMED)
   recs.push({
     category: 'Dietary Modification',
-    priority: riskPercent >= 7.5 ? 'high' : 'medium',
+    priority: elevated ? 'high' : 'medium',
     icon: 'food-apple',
     title: 'Mediterranean Diet',
     body:
-      'The PREDIMED trial (2013, N=7,447) demonstrated a 30% relative risk reduction in ' +
-      'major cardiovascular events with Mediterranean diet supplemented with extra-virgin ' +
-      'olive oil (HR 0.70, 95% CI 0.54–0.92) vs. low-fat diet in high-risk adults. ' +
+      'The PREDIMED trial (republished 2018, N=7,447) found fewer major cardiovascular events ' +
+      'in high-risk adults on a Mediterranean diet with extra-virgin olive oil (HR 0.69) or ' +
+      'nuts (HR 0.72) than on a control diet. ' +
       'Emphasize: olive oil, nuts, fish, legumes, vegetables, whole grains. ' +
       'Reduce: red meat, processed foods, refined carbohydrates.',
-    evidence: 'PREDIMED Trial (NEJM 2013; 368:1279-1290)',
+    evidence: 'PREDIMED (NEJM 2018; doi:10.1056/NEJMoa1800389), replacing the retracted 2013 report',
   });
 
   // Diabetes-specific (EMPA-REG)
@@ -451,7 +355,7 @@ export function generateRecommendations(params, riskPercent, contributions) {
   if (params.bmi && params.bmi >= 27) {
     recs.push({
       category: 'Weight Management',
-      priority: riskPercent >= 7.5 ? 'high' : 'medium',
+      priority: elevated ? 'high' : 'medium',
       icon: 'run',
       title: 'Weight Reduction — Consider GLP-1 RA',
       body:
@@ -476,57 +380,20 @@ export function generateRecommendations(params, riskPercent, contributions) {
     });
   }
 
-  // Aspirin
-  if (riskPercent >= 10 && params.age < 70) {
-    recs.push({
-      category: 'Antiplatelet Therapy',
-      priority: 'medium',
-      icon: 'pill',
-      title: 'Low-Dose Aspirin — Individualized Decision',
-      body:
-        'For adults 40–70 with ≥10% 10-year CVD risk and no increased bleeding risk: ' +
-        'low-dose aspirin (75–100 mg/day) may be considered after clinician-patient discussion. ' +
-        'USPSTF 2022 recommends against initiating aspirin in adults ≥60 years for primary ' +
-        'prevention. Balance CV benefit vs. GI bleeding risk (NNH ~60 over 10 years).',
-      evidence: 'USPSTF 2022; ACC/AHA 2019 Primary Prevention Guideline (Class IIb)',
-    });
-  }
-
-  // Advanced markers follow-up
+  // Risk enhancers and tests that refine the estimate
   recs.push({
     category: 'Advanced Risk Assessment',
-    priority: 'low',
+    priority: params.lpa == null ? 'medium' : 'low',
     icon: 'test-tube',
-    title: 'Risk-Enhancing Biomarkers',
+    title: 'Risk Enhancers and Further Tests',
     body:
-      'If therapy decision uncertain after PCE calculation, measure risk-enhancing factors: ' +
-      '• hs-CRP ≥2.0 mg/L: supports statin initiation\n' +
-      '• Lp(a) ≥125 nmol/L (≥50 mg/dL): significantly increases lifetime risk\n' +
-      '• Coronary Artery Calcium (CAC) score:\n' +
-      '  - CAC = 0: favors withholding statin (NNT very high)\n' +
-      '  - CAC 1–99: consider moderate statin\n' +
-      '  - CAC ≥100: initiate statin therapy',
-    evidence: 'ACC/AHA 2018 Cholesterol Guideline; Multi-Ethnic Study of Atherosclerosis (MESA)',
+      '• Lp(a): measure at least once in every adult (Class 1). ≥125 nmol/L (≥50 mg/dL) is a risk enhancer\n' +
+      '• hs-CRP ≥2.0 mg/L on more than one occasion is a risk enhancer\n' +
+      '• Family history of early ASCVD, higher-risk ancestry (such as South Asian or Filipino), ' +
+      'inflammatory disease and reproductive risk markers also raise risk\n' +
+      '• CAC score: consider when a borderline or intermediate treatment decision is uncertain',
+    evidence: LIPID_GUIDELINE,
   });
 
   return recs;
-}
-
-/**
- * Run clinical vignette for validation.
- * Expected: White male ~5.3%, AA male ~6.1%, White female ~2.1%, AA female ~3.0%
- */
-export function runValidationVignette() {
-  const params = {
-    age: 55,
-    totalCholesterol: 213,
-    hdlCholesterol: 50,
-    systolicBP: 120,
-    onBPMeds: false,
-    smoker: false,
-    diabetic: false,
-    race: 'white',
-    sex: 'male',
-  };
-  return calculateAllGroupRisks(params);
 }

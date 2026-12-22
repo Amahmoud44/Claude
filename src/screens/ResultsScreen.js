@@ -8,13 +8,17 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import { describeCAC } from '../utils/ascvdCalculator';
 import { COLORS, FONTS, SPACING, RADIUS, SHADOW } from '../utils/theme';
 
 // ─── Risk Gauge ──────────────────────────────────────────────────────────────
 
-function RiskGauge({ risk, riskClass }) {
-  const pct = Math.min(risk, 100);
-  const barWidth = `${Math.min(pct * 4, 100)}%`; // scale so 25%→100% bar
+// The bar runs from 0% to 20%, so each 1% of risk is 5% of its width.
+const GAUGE_MAX = 20;
+const GAUGE_LABELS = [0, 3, 5, 10];
+
+function RiskGauge({ risks, riskClass }) {
+  const pct = risks.tenYear;
 
   return (
     <View style={gaugeStyles.container}>
@@ -32,10 +36,10 @@ function RiskGauge({ risk, riskClass }) {
       {/* Progress track */}
       <View style={gaugeStyles.track}>
         {/* Segments */}
-        <View style={[gaugeStyles.seg, { flex: 5, backgroundColor: '#27ae60' }]} />
-        <View style={[gaugeStyles.seg, { flex: 2.5, backgroundColor: '#f39c12' }]} />
-        <View style={[gaugeStyles.seg, { flex: 12.5, backgroundColor: '#e67e22' }]} />
-        <View style={[gaugeStyles.seg, { flex: 80, backgroundColor: '#e74c3c' }]} />
+        <View style={[gaugeStyles.seg, { flex: 3, backgroundColor: '#27ae60' }]} />
+        <View style={[gaugeStyles.seg, { flex: 2, backgroundColor: '#f39c12' }]} />
+        <View style={[gaugeStyles.seg, { flex: 5, backgroundColor: '#e67e22' }]} />
+        <View style={[gaugeStyles.seg, { flex: 10, backgroundColor: '#e74c3c' }]} />
       </View>
 
       {/* Indicator */}
@@ -43,25 +47,31 @@ function RiskGauge({ risk, riskClass }) {
         <View
           style={[
             gaugeStyles.indicator,
-            { marginLeft: `${Math.min(pct * 4, 98)}%` },
+            { marginLeft: `${Math.min((pct / GAUGE_MAX) * 100, 98)}%` },
           ]}
         />
       </View>
 
       <View style={gaugeStyles.labels}>
-        <Text style={gaugeStyles.labelText}>0%</Text>
-        <Text style={gaugeStyles.labelText}>5%</Text>
-        <Text style={gaugeStyles.labelText}>7.5%</Text>
-        <Text style={gaugeStyles.labelText}>20%</Text>
-        <Text style={gaugeStyles.labelText}>25%+</Text>
+        {GAUGE_LABELS.map((value) => (
+          <Text
+            key={value}
+            style={[gaugeStyles.labelText, { left: `${(value / GAUGE_MAX) * 100}%` }]}
+          >
+            {value}%
+          </Text>
+        ))}
+        <Text style={[gaugeStyles.labelText, { right: 0 }]}>20%+</Text>
       </View>
 
       <Text style={gaugeStyles.description}>{riskClass.description}</Text>
-      <View style={[gaugeStyles.recBox, { backgroundColor: riskClass.bgColor, borderColor: riskClass.borderColor }]}>
-        <Text style={[gaugeStyles.recText, { color: riskClass.color }]}>
-          {riskClass.recommendation}
-        </Text>
-      </View>
+      {risks.thirtyYear !== null && (
+        <View style={[gaugeStyles.recBox, { backgroundColor: riskClass.bgColor, borderColor: riskClass.borderColor }]}>
+          <Text style={gaugeStyles.recText}>
+            30-year risk: {risks.thirtyYear.toFixed(1)}%
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -119,11 +129,11 @@ const gaugeStyles = StyleSheet.create({
     top: 0,
   },
   labels: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    height: 16,
     marginBottom: SPACING.sm,
   },
   labelText: {
+    position: 'absolute',
     fontSize: FONTS.sizes.xs,
     color: COLORS.textMuted,
   },
@@ -141,102 +151,24 @@ const gaugeStyles = StyleSheet.create({
   recText: {
     fontSize: FONTS.sizes.sm,
     lineHeight: 20,
-    fontWeight: '500',
+    fontWeight: '600',
+    color: COLORS.text,
   },
 });
 
-// ─── Cross-Group Comparison ───────────────────────────────────────────────────
+// ─── No Score (LDL-C 190 mg/dL or above) ─────────────────────────────────────
 
-function CrossGroupCard({ allRisks, activeGroup }) {
-  const groups = [
-    { key: 'whiteMale',   label: 'White Male' },
-    { key: 'whiteFemale', label: 'White Female' },
-    { key: 'aaMale',      label: 'Black Male' },
-    { key: 'aaFemale',    label: 'Black Female' },
-  ];
-
-  const maxRisk = Math.max(...Object.values(allRisks), 1);
-
+function NoScoreCard({ ldl }) {
   return (
-    <View style={cgStyles.card}>
-      <Text style={cgStyles.title}>Cross-Group Comparison</Text>
-      <Text style={cgStyles.subtitle}>
-        Same clinical values across all 4 PCE race-sex equations
+    <View style={gaugeStyles.container}>
+      <Text style={gaugeStyles.badgeText}>No risk score: LDL-C is {ldl} mg/dL</Text>
+      <Text style={gaugeStyles.description}>
+        LDL-C of 190 mg/dL or above is severe hypercholesterolemia. Treatment is recommended
+        without a risk score, because the score would understate lifetime risk.
       </Text>
-      {groups.map(({ key, label }) => {
-        const val  = allRisks[key];
-        const barW = (val / maxRisk) * 100;
-        const cls  = val < 5 ? '#27ae60' : val < 7.5 ? '#f39c12' : val < 20 ? '#e67e22' : '#e74c3c';
-        const isActive = key === activeGroup;
-
-        return (
-          <View key={key} style={cgStyles.row}>
-            <Text style={[cgStyles.groupLabel, isActive && cgStyles.groupLabelActive]}>
-              {label}{isActive ? ' ★' : ''}
-            </Text>
-            <View style={cgStyles.barTrack}>
-              <View style={[cgStyles.bar, { width: `${barW}%`, backgroundColor: cls }]} />
-            </View>
-            <Text style={[cgStyles.val, { color: cls }]}>{val.toFixed(1)}%</Text>
-          </View>
-        );
-      })}
     </View>
   );
 }
-
-const cgStyles = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.lg,
-    padding: SPACING.md,
-    ...SHADOW.small,
-    marginBottom: SPACING.md,
-    gap: SPACING.sm,
-  },
-  title: {
-    fontSize: FONTS.sizes.lg,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  subtitle: {
-    fontSize: FONTS.sizes.xs,
-    color: COLORS.textMuted,
-    marginTop: -SPACING.xs,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  groupLabel: {
-    width: 90,
-    fontSize: FONTS.sizes.xs + 1,
-    color: COLORS.textLight,
-    fontWeight: '500',
-  },
-  groupLabelActive: {
-    color: COLORS.primary,
-    fontWeight: '700',
-  },
-  barTrack: {
-    flex: 1,
-    height: 10,
-    backgroundColor: COLORS.lightGray,
-    borderRadius: RADIUS.full,
-    overflow: 'hidden',
-  },
-  bar: {
-    height: 10,
-    borderRadius: RADIUS.full,
-  },
-  val: {
-    width: 40,
-    textAlign: 'right',
-    fontSize: FONTS.sizes.sm,
-    fontWeight: '700',
-  },
-});
 
 // ─── Risk Factor Analysis ─────────────────────────────────────────────────────
 
@@ -253,16 +185,23 @@ function RiskFactorCard({ contributions, params }) {
       key: 'cholesterol',
       label: 'Total Cholesterol',
       value: contributions.cholesterol,
-      detail: `${params.totalCholesterol} mg/dL (optimal: 170)`,
+      detail: `${params.totalCholesterol} mg/dL (reference: 170)`,
       icon: '⬡',
     },
     {
       key: 'hdl',
       label: 'HDL Cholesterol',
       value: contributions.hdl,
-      detail: `${params.hdlCholesterol} mg/dL (optimal: ≥55)`,
+      detail: `${params.hdlCholesterol} mg/dL (reference: 55)`,
       icon: '⬡',
       protective: contributions.hdl < 0,
+    },
+    {
+      key: 'kidney',
+      label: 'Kidney Function',
+      value: contributions.kidney,
+      detail: `eGFR ${params.egfr} (reference: 90)`,
+      icon: '⬡',
     },
     {
       key: 'smoking',
@@ -286,13 +225,13 @@ function RiskFactorCard({ contributions, params }) {
     <View style={rfStyles.card}>
       <Text style={rfStyles.title}>Risk Factor Contributions</Text>
       <Text style={rfStyles.subtitle}>
-        Percentage points added to your {contributions.base.toFixed(1)}% risk if each factor
-        were at optimal level, it would decrease your risk by:
+        How much higher the {contributions.base.toFixed(1)}% estimate is than for the same person
+        with each factor at its reference level. This does not predict the effect of treatment.
       </Text>
 
       {factors.length === 0 ? (
         <Text style={rfStyles.optimal}>
-          All modifiable risk factors are at optimal levels. Your residual risk is age-related.
+          No factor raises this estimate above its reference level.
         </Text>
       ) : (
         factors.map((f) => {
@@ -318,7 +257,7 @@ function RiskFactorCard({ contributions, params }) {
       )}
 
       <View style={rfStyles.optimalRow}>
-        <Text style={rfStyles.optimalLabel}>Optimal risk (age only):</Text>
+        <Text style={rfStyles.optimalLabel}>Same person, all at reference:</Text>
         <Text style={rfStyles.optimalVal}>{contributions.optimal}%</Text>
       </View>
     </View>
@@ -386,7 +325,7 @@ const rfStyles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   contrib: {
-    width: 38,
+    width: 52,
     textAlign: 'right',
     fontSize: FONTS.sizes.sm,
     fontWeight: '700',
@@ -414,7 +353,7 @@ const rfStyles = StyleSheet.create({
 
 function AdvancedMarkersCard({ params }) {
   const { hsCRP, lpa, cac } = params;
-  if (!hsCRP && !lpa && !cac) return null;
+  if (hsCRP == null && lpa == null && cac == null) return null;
 
   const markers = [];
 
@@ -426,8 +365,8 @@ function AdvancedMarkersCard({ params }) {
       status: elevated ? 'Elevated (≥2.0 mg/L)' : 'Normal (<2.0 mg/L)',
       color: elevated ? COLORS.warning : COLORS.success,
       implication: elevated
-        ? 'Favors statin initiation in borderline patients (JUPITER trial). Associated with ~2× CV event rate.'
-        : 'Low systemic inflammation. Consider deferring statin if 10-year risk is borderline.',
+        ? 'A risk enhancer if ≥2.0 mg/L on more than one occasion. At borderline risk with no other cause found, high-intensity statin can be useful (Class 2a).'
+        : 'Not a risk enhancer at this level.',
     });
   }
 
@@ -439,29 +378,14 @@ function AdvancedMarkersCard({ params }) {
       status: high ? 'High Risk (≥125 nmol/L)' : 'Lower Risk (<125 nmol/L)',
       color: high ? COLORS.danger : COLORS.success,
       implication: high
-        ? 'Lp(a) ≥125 nmol/L is a risk-enhancing factor per ACC/AHA 2018. Genetic condition unresponsive to statins. Consider PCSK9i, evolocumab (↓Lp(a) ~20-25%).'
-        : 'Lp(a) does not substantially increase risk above PCE estimate.',
+        ? 'A risk enhancer in the 2026 guideline. Control other risk factors early and well. Cascade testing of first-degree relatives is recommended for high Lp(a).'
+        : 'Not a risk enhancer at this level.',
     });
   }
 
   if (cac != null) {
-    let status, color, implication;
-    if (cac === 0) {
-      status = 'CAC = 0 (Very Low Risk)';
-      color  = COLORS.success;
-      implication =
-        'CAC = 0 is a powerful negative risk marker (MESA study). Supports withholding statin in borderline-risk patients. However, risk may return to elevated within 5–7 years — reassess.';
-    } else if (cac < 100) {
-      status = `CAC ${cac} (Mild Calcification)`;
-      color  = COLORS.warning;
-      implication =
-        'Subclinical atherosclerosis present. Supports statin initiation in borderline (5–7.4%) risk patients. Moderate-intensity statin preferred.';
-    } else {
-      status = `CAC ${cac} (Significant Calcification)`;
-      color  = COLORS.danger;
-      implication =
-        'CAC ≥100 reclassifies to high-risk category regardless of PCE score. High-intensity statin strongly recommended. CAC ≥300 or ≥75th percentile confers the highest risk.';
-    }
+    const { level, status, implication } = describeCAC(cac);
+    const color = { none: COLORS.success, mild: COLORS.warning, significant: COLORS.danger }[level];
     markers.push({ name: 'CAC Score', value: `${cac} Agatston`, status, color, implication });
   }
 
@@ -690,16 +614,18 @@ const ppStyles = StyleSheet.create({
 // ─── Patient Summary Header ───────────────────────────────────────────────────
 
 function PatientSummary({ params }) {
-  const raceLabel = { white: 'White', aa: 'Black/AA', hispanic: 'Hispanic', other: 'Asian/Other' };
+  const withUnit = (value, unit) => (value == null ? '—' : `${value} ${unit}`);
   const sexLabel  = { male: 'Male', female: 'Female' };
 
   const items = [
     { label: 'Age',    value: `${params.age} yrs` },
-    { label: 'Sex',    value: sexLabel[params.sex] || params.sex },
-    { label: 'Race',   value: raceLabel[params.race] || params.race },
-    { label: 'TC',     value: `${params.totalCholesterol} mg/dL` },
-    { label: 'HDL-C',  value: `${params.hdlCholesterol} mg/dL` },
-    { label: 'SBP',    value: `${params.systolicBP} mmHg${params.onBPMeds ? '*' : ''}` },
+    { label: 'Sex',    value: sexLabel[params.sex] || '—' },
+    { label: 'TC',     value: withUnit(params.totalCholesterol, 'mg/dL') },
+    { label: 'HDL-C',  value: withUnit(params.hdlCholesterol, 'mg/dL') },
+    { label: 'LDL-C',  value: withUnit(params.ldlCholesterol, 'mg/dL') },
+    { label: 'SBP',    value: `${withUnit(params.systolicBP, 'mmHg')}${params.onBPMeds ? '*' : ''}` },
+    { label: 'eGFR',   value: params.egfr ?? '—' },
+    { label: 'Statin', value: params.onStatin ? 'Yes' : 'No' },
     { label: 'Smoker', value: params.smoker   ? 'Yes' : 'No' },
     { label: 'DM',     value: params.diabetic ? 'Yes' : 'No' },
   ];
@@ -772,9 +698,7 @@ const psStyles = StyleSheet.create({
 export default function ResultsScreen({ navigation, route }) {
   const {
     params,
-    group,
-    primaryRisk,
-    allRisks,
+    risks,
     contributions,
     riskClass,
     recommendations,
@@ -793,9 +717,9 @@ export default function ResultsScreen({ navigation, route }) {
         >
           <Text style={styles.backText}>← Recalculate</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>10-Year ASCVD Risk</Text>
+        <Text style={styles.headerTitle}>{risks ? '10-Year ASCVD Risk' : 'Severe Hypercholesterolemia'}</Text>
         <Text style={styles.headerSubtitle}>
-          ACC/AHA Pooled Cohort Equations · Goff 2014
+          AHA PREVENT Equations · 2026 ACC/AHA Categories
         </Text>
       </View>
 
@@ -807,14 +731,14 @@ export default function ResultsScreen({ navigation, route }) {
         {/* Patient summary */}
         <PatientSummary params={params} />
 
-        {/* Primary risk gauge */}
-        <RiskGauge risk={primaryRisk} riskClass={riskClass} />
-
-        {/* Cross-group comparison */}
-        <CrossGroupCard allRisks={allRisks} activeGroup={group} />
-
-        {/* Risk factor contributions */}
-        <RiskFactorCard contributions={contributions} params={params} />
+        {risks ? (
+          <>
+            <RiskGauge risks={risks} riskClass={riskClass} />
+            <RiskFactorCard contributions={contributions} params={params} />
+          </>
+        ) : (
+          <NoScoreCard ldl={params.ldlCholesterol} />
+        )}
 
         {/* Advanced markers */}
         <AdvancedMarkersCard params={params} />
@@ -830,8 +754,8 @@ export default function ResultsScreen({ navigation, route }) {
             <Text style={styles.refBold}>SPRINT (2015):</Text>
             {' Intensive SBP control (<120 mmHg) → 25% ↓ MACE, 27% ↓ mortality. NEJM 373:2103.\n'}
             {'• '}
-            <Text style={styles.refBold}>PREDIMED (2013):</Text>
-            {' Mediterranean diet → 30% ↓ MACE. NEJM 368:1279.\n'}
+            <Text style={styles.refBold}>PREDIMED (2018 republication):</Text>
+            {' Mediterranean diet → about 30% ↓ MACE. doi:10.1056/NEJMoa1800389.\n'}
             {'• '}
             <Text style={styles.refBold}>EMPA-REG (2015):</Text>
             {' Empagliflozin → 14% ↓ MACE, 38% ↓ CV death in T2DM. NEJM 373:2117.\n'}
@@ -839,14 +763,17 @@ export default function ResultsScreen({ navigation, route }) {
             <Text style={styles.refBold}>SELECT (2023):</Text>
             {' Semaglutide → 20% ↓ MACE in obesity without DM. NEJM 389:2221.\n'}
             {'• '}
-            <Text style={styles.refBold}>Goff DC Jr et al (2014):</Text>
-            {' Pooled Cohort Equations. JACC 63(25):2935-59.'}
+            <Text style={styles.refBold}>Khan SS et al (2024):</Text>
+            {' PREVENT equations. Circulation 149:430-449.\n'}
+            {'• '}
+            <Text style={styles.refBold}>ACC/AHA (2026):</Text>
+            {' Dyslipidemia guideline. Circulation 153:e1154-e1276.'}
           </Text>
         </View>
 
         <Text style={styles.disclaimer}>
           ASCVD risk estimates are population-based and should inform, not replace, shared
-          clinical decision-making. Equations validated for ages 40–79 without established ASCVD.
+          clinical decision-making. PREVENT is validated for ages 30–79 without established cardiovascular disease.
         </Text>
       </ScrollView>
     </View>
