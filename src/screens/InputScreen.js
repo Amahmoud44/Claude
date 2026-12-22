@@ -385,7 +385,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.offWhite,
-    ...(Platform.OS === 'web' ? { height: '100dvh', overflow: 'hidden' } : {}),
   },
   header: {
     backgroundColor: COLORS.primary,
