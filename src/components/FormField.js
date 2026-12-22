@@ -90,16 +90,16 @@ export function InfoCard({ text }) {
 }
 
 /** Shown only on the public web page, at the top of both screens. */
-export function WebTestingNotice() {
+export function WebNotice() {
   if (Platform.OS !== 'web') return null;
   return (
     <View style={styles.notice}>
-      <Text style={styles.noticeTitle}>Test version</Text>
+      <Text style={styles.noticeTitle}>For education</Text>
       <Text style={styles.noticeText}>
-        This calculator is for everyone: patients, families and clinicians. It is still being
-        tested. It is for education and does not replace medical judgment. Discuss your results
-        with your doctor, and do not start, stop or change a medicine because of them. What you
-        enter stays on your device.
+        This calculator is for everyone: patients, families and clinicians. It is for
+        education and does not replace medical judgment. Discuss your results with your doctor,
+        and do not start, stop or change a medicine because of them. What you enter stays on your
+        device.
       </Text>
       <Text style={styles.noticeLink} href="https://ahmedmahmoudmd.org/" accessibilityRole="link">
         ahmedmahmoudmd.org
