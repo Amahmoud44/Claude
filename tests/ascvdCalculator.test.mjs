@@ -101,3 +101,23 @@ test('risk factor contributions are zero at reference levels', () => {
   assert.equal(c.base, c.optimal);
   assert.equal(c.bloodPressure + c.cholesterol + c.hdl + c.kidney + c.smoking + c.diabetes, 0);
 });
+
+test('every recommendation has a plain-language explanation', () => {
+  const cases = [
+    { ldlCholesterol: 200 }, { cac: 400 }, { age: 77 }, { diabetic: true }, { egfr: 45 },
+    { smoker: true, bmi: 30 }, { systolicBP: 110, onBPMeds: false },
+  ];
+  for (const overrides of cases) {
+    const params = { ...paperWoman, ...overrides };
+    const risks = params.ldlCholesterol >= 190 ? null : calculateRisks(params);
+    for (const rec of generateRecommendations(params, risks, { smoking: 1 })) {
+      assert.ok(rec.plain && rec.plain.length > 40, `${rec.title} has no plain text`);
+      assert.match(rec.evidence, /\d/);
+    }
+  }
+});
+
+test('people already on a statin are told to keep taking it', () => {
+  assert.match(lipidAdvice({ onStatin: true }, scores(7)).plain, /keep taking it/);
+  assert.doesNotMatch(lipidAdvice({}, scores(7)).plain, /already take/);
+});

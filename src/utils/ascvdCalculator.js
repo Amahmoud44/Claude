@@ -181,23 +181,29 @@ export function describeCAC(cac) {
 function lipidRecommendation(params, risks) {
   const { age, ldlCholesterol, diabetic, egfr, cac } = params;
   let note = '';
+  let plainNote = '';
   if (params.onStatin) {
+    plainNote = ' You already take a statin, so keep taking it and ask whether your dose is right.';
     note = ' Already on a statin: compare the current dose and LDL-C with these goals.';
   } else if (ldlCholesterol < 70) {
+    plainNote = ' Your LDL cholesterol is already low, so medicine may matter less for you.';
     note = ' LDL-C is already below 70 mg/dL. The guideline\'s risk-based statin advice covers ' +
       'LDL-C 70–189 mg/dL, so individualize.';
   }
-  const rec = (priority, title, body, strength) => ({
+  const rec = (priority, title, plain, body, strength) => ({
     category: 'Lipid-Lowering Therapy',
     priority,
     icon: 'medical-bag',
     title,
+    plain: plain + plainNote,
     body: body + note,
     evidence: `${LIPID_GUIDELINE} (${strength})`,
   });
 
   if (ldlCholesterol >= SEVERE_LDL) {
     return rec('high', 'Severe Hypercholesterolemia: Maximally Tolerated Statin',
+      'Your LDL ("bad") cholesterol is very high. This usually needs medicine and sometimes runs in ' +
+      'families. See a doctor soon to discuss treatment and testing.',
       'Exclude secondary causes and assess for familial hypercholesterolemia. Start a maximally ' +
       'tolerated statin and add therapy as needed. Goal: LDL-C <100 mg/dL, or <70 mg/dL with ' +
       'familial hypercholesterolemia and coronary calcium.',
@@ -206,11 +212,16 @@ function lipidRecommendation(params, risks) {
 
   const cacInfo = cac == null ? null : describeCAC(cac);
   if (cacInfo && cacInfo.level === 'significant') {
-    return rec('high', 'LDL-C Lowering for Coronary Calcium', cacInfo.implication, 'Class 1');
+    return rec('high', 'LDL-C Lowering for Coronary Calcium',
+      'Your calcium score shows plaque in the heart arteries. Ask your doctor about medicine to ' +
+      'lower your cholesterol.',
+      cacInfo.implication, 'Class 1');
   }
 
   if (age > 75) {
     return rec('medium', 'Statin Therapy After Age 75: Shared Decision',
+      'After age 75, the benefit of starting a statin depends on your overall health and what ' +
+      'matters to you. Talk it over with your doctor.',
       'Moderate-intensity statin may be reasonable when life expectancy is at least 2.5 years, ' +
       'after discussing benefits, frailty, other conditions and preferences. If uncertain, CAC ' +
       'can identify people unlikely to benefit.',
@@ -221,6 +232,8 @@ function lipidRecommendation(params, risks) {
 
   if (category === 'High') {
     return rec('high', 'High-Intensity Statin Therapy',
+      'Your risk is high. Ask your doctor about a high-intensity statin, a medicine that ' +
+      'lowers cholesterol and helps prevent heart attack and stroke.',
       'High-intensity statin (rosuvastatin 20–40 mg or atorvastatin 40–80 mg). Goals: ≥50% ' +
       'LDL-C reduction, LDL-C <70 and non-HDL-C <100 mg/dL.',
       'Class 1 for the statin; Class 2a for the goals');
@@ -228,6 +241,8 @@ function lipidRecommendation(params, risks) {
 
   if (diabetic && age >= 40) {
     return rec('high', 'Diabetes: At Least Moderate-Intensity Statin',
+      'Diabetes raises the risk of heart attack and stroke. Most people aged 40 to 75 with ' +
+      'diabetes benefit from a statin. Ask your doctor whether it is right for you.',
       'Moderate-intensity statin is recommended at ages 40–75 whatever the risk score. Goal: ' +
       'LDL-C <100 mg/dL. With multiple ASCVD risk factors, a high-intensity statin with a goal ' +
       'of LDL-C <70 mg/dL is reasonable (Class 2a).',
@@ -236,6 +251,8 @@ function lipidRecommendation(params, risks) {
 
   if (category === 'Intermediate') {
     return rec('high', 'At Least Moderate-Intensity Statin',
+      'Your risk is high enough that a statin, a medicine that lowers cholesterol, is usually ' +
+      'recommended. Ask your doctor whether it is right for you.',
       'Moderate-intensity statin (atorvastatin 10–20 mg, rosuvastatin 5–10 mg) or stronger. ' +
       'Goals: ≥30–49% LDL-C reduction, LDL-C <100 and non-HDL-C <130 mg/dL. If uncertain, a ' +
       'CAC score can help decide.',
@@ -244,6 +261,8 @@ function lipidRecommendation(params, risks) {
 
   if (egfr < 60 && age >= 40) {
     return rec('high', 'Chronic Kidney Disease: Statin Therapy',
+      'Your kidney result is below the usual range, which can raise heart risk. Ask your doctor ' +
+      'to confirm it and to discuss whether a statin would help.',
       'If reduced kidney function is confirmed as stage 3 CKD (eGFR 30–59 for 3 months or ' +
       'more), a statin is indicated at ages 40–75 whatever the risk score. For eGFR below 30, ' +
       'individualize with nephrology input.',
@@ -252,6 +271,8 @@ function lipidRecommendation(params, risks) {
 
   if (category === 'Borderline') {
     return rec('medium', 'Moderate-Intensity Statin: Shared Decision',
+      'Your risk is slightly raised. A statin may help some people at this level. Ask your doctor ' +
+      'about your family history and whether more tests would help you decide.',
       'Moderate-intensity statin is reasonable after reviewing risk enhancers and preferences. ' +
       'Goals: ≥30–49% LDL-C reduction, LDL-C <100 and non-HDL-C <130 mg/dL. If uncertain, a ' +
       'CAC score can help decide.',
@@ -263,12 +284,16 @@ function lipidRecommendation(params, risks) {
     if (ldlCholesterol >= 160) reasons.push('LDL-C is 160–189 mg/dL');
     if (risks.thirtyYear >= 10) reasons.push('30-year risk is 10% or higher');
     return rec('medium', 'Consider a Moderate-Intensity Statin',
+      'Your risk over the next 10 years is low, but your long-term risk may be higher. Ask your ' +
+      'doctor whether starting a statin early makes sense for you.',
       `10-year risk is low, but ${reasons.join(' and ')}. Moderate-intensity statin is ` +
       'reasonable to reduce long-term exposure, after a benefit-risk discussion.',
       'Class 2a');
   }
 
   return rec('low', 'Healthy Lifestyle First',
+      'Your risk over the next 10 years is low. Healthy eating, regular activity and not smoking ' +
+      'help keep it that way.',
     'Diet, activity, weight and not smoking are the focus. Reassess risk periodically.' +
     (diabetic ? ' With long-standing diabetes at ages 20–39, a statin may be considered (Class 2b).' : ''),
     'Class 1 for lifestyle counseling');
@@ -292,6 +317,9 @@ export function generateRecommendations(params, risks, contributions) {
       priority: params.systolicBP >= 160 ? 'high' : 'medium',
       icon: 'heart-pulse',
       title: 'Blood Pressure Optimization',
+      plain:
+        'The blood pressure goal for most adults is below 130/80. Review your readings with your ' +
+        `doctor${params.onBPMeds ? ', and keep taking your medicine' : ''}.`,
       body:
         'Target BP <130/80 mmHg for most adults. For BP 130–139/80–89 mmHg, the 2025 guideline ' +
         'uses a PREVENT total CVD risk of 7.5% or higher to guide medication. Total CVD includes ' +
@@ -309,6 +337,9 @@ export function generateRecommendations(params, risks, contributions) {
       priority: 'high',
       icon: 'smoking-off',
       title: 'Smoking Cessation — Highest Priority Intervention',
+      plain:
+        'Quitting smoking is the best single step for your heart. Your doctor can offer medicine ' +
+        'and support that make quitting easier.',
       body:
         'Smoking cessation is the single most effective preventive intervention available. ' +
         (contributions
@@ -325,6 +356,9 @@ export function generateRecommendations(params, risks, contributions) {
     priority: elevated ? 'high' : 'medium',
     icon: 'food-apple',
     title: 'Mediterranean Diet',
+    plain:
+      'Eat more vegetables, beans, fish, nuts, whole grains and olive oil. Eat less red meat, ' +
+      'processed food and sugar.',
     body:
       'The PREDIMED trial (republished 2018, N=7,447) found fewer major cardiovascular events ' +
       'in high-risk adults on a Mediterranean diet with extra-virgin olive oil (HR 0.69) or ' +
@@ -341,6 +375,8 @@ export function generateRecommendations(params, risks, contributions) {
       priority: 'high',
       icon: 'water',
       title: 'SGLT-2 Inhibitor or GLP-1 RA for CV Protection',
+      plain:
+        'Some diabetes medicines also protect the heart. Ask your doctor whether one of them suits you.',
       body:
         'The EMPA-REG OUTCOME trial (2015, N=7,020) showed empagliflozin (SGLT-2i) reduced ' +
         '3-point MACE by 14% (HR 0.86, 95% CI 0.74–0.99) and CV death by 38% in T2DM with ' +
@@ -358,6 +394,9 @@ export function generateRecommendations(params, risks, contributions) {
       priority: elevated ? 'high' : 'medium',
       icon: 'run',
       title: 'Weight Reduction — Consider GLP-1 RA',
+      plain:
+        'Losing weight can lower blood pressure, cholesterol and blood sugar. Ask your doctor which ' +
+        'options, including medicines, might suit you.',
       body:
         'The SELECT trial (2023, N=17,604) demonstrated semaglutide 2.4 mg weekly reduced ' +
         'major adverse CV events by 20% (HR 0.80, 95% CI 0.72–0.90) in adults with obesity ' +
@@ -371,6 +410,9 @@ export function generateRecommendations(params, risks, contributions) {
       priority: 'medium',
       icon: 'run',
       title: 'Regular Aerobic Exercise',
+      plain:
+        'Aim for 150 minutes a week of activity such as brisk walking. If you have symptoms or a ' +
+        'health condition, ask your doctor before starting something hard.',
       body:
         'Achieve ≥150 min/week moderate-intensity aerobic activity (brisk walking, cycling, ' +
         'swimming) or ≥75 min/week vigorous-intensity activity. Reduces SBP by 5–8 mmHg, ' +
@@ -386,6 +428,9 @@ export function generateRecommendations(params, risks, contributions) {
     priority: params.lpa == null ? 'medium' : 'low',
     icon: 'test-tube',
     title: 'Risk Enhancers and Further Tests',
+    plain:
+      'Tell your doctor if a parent, brother or sister had early heart disease. Ask about a ' +
+      'one-time Lp(a) blood test, and whether a heart calcium scan would help.',
     body:
       '• Lp(a): measure at least once in every adult (Class 1). ≥125 nmol/L (≥50 mg/dL) is a risk enhancer\n' +
       '• hs-CRP ≥2.0 mg/L on more than one occasion is a risk enhancer\n' +
