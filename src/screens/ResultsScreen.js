@@ -8,7 +8,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
-import { WebTestingNotice } from '../components/FormField';
+import { WebNotice } from '../components/FormField';
 import { describeCAC } from '../utils/ascvdCalculator';
 import { COLORS, FONTS, SPACING, RADIUS, SHADOW } from '../utils/theme';
 
@@ -764,7 +764,7 @@ export default function ResultsScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <WebTestingNotice />
+        <WebNotice />
 
         {/* Patient summary */}
         <PatientSummary params={params} />

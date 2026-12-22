@@ -17,7 +17,7 @@ import {
   ToggleGroup,
   BooleanToggle,
   InfoCard,
-  WebTestingNotice,
+  WebNotice,
 } from '../components/FormField';
 import { validateParams, calculateRisks, calculateRiskFactorContributions,
   generateRecommendations, classifyRisk, SEVERE_LDL } from '../utils/ascvdCalculator';
@@ -184,7 +184,7 @@ export default function InputScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <WebTestingNotice />
+        <WebNotice />
 
         {/* Demographics */}
         <FormSection
