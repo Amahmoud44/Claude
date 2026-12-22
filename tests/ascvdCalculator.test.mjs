@@ -59,6 +59,14 @@ test('lipid advice follows the risk category', () => {
   assert.match(lipidAdvice({}, scores(12)).title, /High-Intensity/);
 });
 
+test('the low-risk LDL-C 160-189 rule has no upper age limit before 75', () => {
+  for (const age of [30, 59, 60, 75]) {
+    assert.match(lipidAdvice({ age, ldlCholesterol: 160 }, scores(2, null)).body, /LDL-C is 160–189/);
+    assert.match(lipidAdvice({ age, ldlCholesterol: 159 }, scores(2, null)).title, /Lifestyle/);
+  }
+  assert.match(lipidAdvice({ age: 76, ldlCholesterol: 165 }, scores(2, null)).title, /After Age 75/);
+});
+
 test('findings that settle treatment override the risk category', () => {
   const low = scores(1, 5);
   assert.match(lipidAdvice({ diabetic: true }, low).title, /Diabetes/);
