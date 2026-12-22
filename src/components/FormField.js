@@ -96,9 +96,10 @@ export function WebTestingNotice() {
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Test version</Text>
       <Text style={styles.noticeText}>
-        This calculator is still being tested. It is for education and for use by clinicians. It
-        does not replace medical judgment, so do not start, stop or change treatment based on it.
-        What you enter stays on your device.
+        This calculator is for everyone: patients, families and clinicians. It is still being
+        tested. It is for education and does not replace medical judgment. Discuss your results
+        with your doctor, and do not start, stop or change a medicine because of them. What you
+        enter stays on your device.
       </Text>
       <Text style={styles.noticeLink} href="https://ahmedmahmoudmd.org/" accessibilityRole="link">
         ahmedmahmoudmd.org

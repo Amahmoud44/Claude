@@ -219,8 +219,8 @@ export default function InputScreen({ navigation }) {
 
         {/* Lipid Panel */}
         <FormSection
-          title="Lipid Panel"
-          subtitle="Non-fasting acceptable"
+          title="Cholesterol (Lipid Panel)"
+          subtitle="From a blood test; fasting not required"
         >
           <NumericInput
             label="Total Cholesterol"
@@ -247,11 +247,11 @@ export default function InputScreen({ navigation }) {
             value={ldlCholesterol}
             onChangeText={setLdlCholesterol}
             unit="mg/dL"
-            hint="Guides treatment advice"
+            hint="Often called bad cholesterol"
             error={fieldError('ldlCholesterol')}
           />
           <BooleanToggle
-            label="On Statin Therapy?"
+            label="Taking a Statin?"
             value={onStatin}
             onChange={setOnStatin}
             hint="Affects PREVENT calculation"
@@ -264,10 +264,10 @@ export default function InputScreen({ navigation }) {
         {/* Blood Pressure */}
         <FormSection
           title="Blood Pressure"
-          subtitle="Average of 2+ readings"
+          subtitle="Average of 2 or more readings"
         >
           <NumericInput
-            label="Systolic Blood Pressure"
+            label="Systolic (Top Number)"
             value={systolicBP}
             onChangeText={setSystolicBP}
             unit="mmHg"
@@ -277,7 +277,7 @@ export default function InputScreen({ navigation }) {
             error={fieldError('systolicBP')}
           />
           <BooleanToggle
-            label="On Antihypertensive Medication?"
+            label="Taking Blood Pressure Medicine?"
             value={onBPMeds}
             onChange={setOnBPMeds}
             hint="Affects PREVENT calculation"
@@ -297,7 +297,7 @@ export default function InputScreen({ navigation }) {
             falseLabel="No / Former"
           />
           <BooleanToggle
-            label="Diabetes Mellitus"
+            label="Diabetes"
             value={diabetic}
             onChange={setDiabetic}
             hint="Type 1 or Type 2"
@@ -313,14 +313,17 @@ export default function InputScreen({ navigation }) {
             error={fieldError('egfr')}
           />
           <InfoCard
-            text="PREVENT is for primary prevention. Do not use it for patients with established ASCVD (prior MI, stroke, PCI/CABG, angina) or familial hypercholesterolemia."
+            text="eGFR is on most routine blood test reports, near creatinine. If you do not know a number, ask your doctor or clinic for it."
+          />
+          <InfoCard
+            text="This calculator is for people who have not had heart or artery disease. Do not use it after a heart attack, stroke, stent or bypass, or with angina or inherited very high cholesterol (familial hypercholesterolemia)."
           />
         </FormSection>
 
         {/* Advanced Markers */}
         <FormSection
           title="Advanced Risk Markers"
-          subtitle="Optional — aids risk reclassification"
+          subtitle="Optional: leave blank if you do not have them"
         >
           <NumericInput
             label="hs-CRP"
@@ -373,7 +376,7 @@ export default function InputScreen({ navigation }) {
         </TouchableOpacity>
 
         <Text style={styles.disclaimer}>
-          For clinical decision support only. Not a substitute for individualized medical judgment.
+          For education. Not a substitute for medical judgment or your doctor's advice.
           AHA PREVENT equations (Khan 2024).
         </Text>
       </ScrollView>

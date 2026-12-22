@@ -18,6 +18,13 @@ import { COLORS, FONTS, SPACING, RADIUS, SHADOW } from '../utils/theme';
 const GAUGE_MAX = 20;
 const GAUGE_LABELS = [0, 3, 5, 10];
 
+function peopleLikeYou(risk) {
+  const count = Math.round(risk);
+  return count < 1
+    ? 'Out of 100 people like you, fewer than 1 would be expected to have one.'
+    : `Out of 100 people like you, about ${count} would be expected to have one.`;
+}
+
 function RiskGauge({ risks, riskClass }) {
   const pct = risks.tenYear;
 
@@ -65,7 +72,9 @@ function RiskGauge({ risks, riskClass }) {
         <Text style={[gaugeStyles.labelText, { right: 0 }]}>20%+</Text>
       </View>
 
-      <Text style={gaugeStyles.description}>{riskClass.description}</Text>
+      <Text style={gaugeStyles.description}>
+        {riskClass.description} {peopleLikeYou(pct)}
+      </Text>
       {risks.thirtyYear !== null && (
         <View style={[gaugeStyles.recBox, { backgroundColor: riskClass.bgColor, borderColor: riskClass.borderColor }]}>
           <Text style={gaugeStyles.recText}>
@@ -165,7 +174,8 @@ function NoScoreCard({ ldl }) {
       <Text style={gaugeStyles.badgeText}>No risk score: LDL-C is {ldl} mg/dL</Text>
       <Text style={gaugeStyles.description}>
         LDL-C of 190 mg/dL or above is severe hypercholesterolemia. Treatment is recommended
-        without a risk score, because the score would understate lifetime risk.
+        without a risk score, because the score would understate lifetime risk. Please see a
+        doctor soon to discuss it.
       </Text>
     </View>
   );
@@ -477,7 +487,7 @@ function PreventionPlan({ recommendations }) {
     <View style={ppStyles.container}>
       <Text style={ppStyles.sectionTitle}>Evidence-Based Prevention Plan</Text>
       <Text style={ppStyles.sectionSubtitle}>
-        Personalized recommendations with trial citations
+        Points to discuss with your doctor. Tap a card for the clinical details and sources.
       </Text>
       {recommendations.map((rec, i) => {
         const pc      = PRIORITY_CONFIG[rec.priority] || PRIORITY_CONFIG.low;
@@ -500,8 +510,11 @@ function PreventionPlan({ recommendations }) {
               <Text style={ppStyles.chevron}>{isOpen ? '▲' : '▼'}</Text>
             </View>
 
+            <Text style={ppStyles.plain}>{rec.plain}</Text>
+
             {isOpen && (
               <View style={ppStyles.cardBody}>
+                <Text style={ppStyles.clinicalLabel}>Clinical details</Text>
                 <Text style={ppStyles.body}>{rec.body}</Text>
                 <View style={ppStyles.evidencePill}>
                   <Text style={ppStyles.evidenceLabel}>📄 Evidence: </Text>
@@ -517,6 +530,17 @@ function PreventionPlan({ recommendations }) {
 }
 
 const ppStyles = StyleSheet.create({
+  plain: {
+    fontSize: FONTS.sizes.md,
+    color: COLORS.text,
+    lineHeight: 22,
+    marginTop: SPACING.sm,
+  },
+  clinicalLabel: {
+    fontSize: FONTS.sizes.sm,
+    fontWeight: '700',
+    color: COLORS.textLight,
+  },
   container: {
     gap: SPACING.sm,
     marginBottom: SPACING.md,
@@ -621,19 +645,19 @@ function PatientSummary({ params }) {
   const items = [
     { label: 'Age',    value: `${params.age} yrs` },
     { label: 'Sex',    value: sexLabel[params.sex] || '—' },
-    { label: 'TC',     value: withUnit(params.totalCholesterol, 'mg/dL') },
-    { label: 'HDL-C',  value: withUnit(params.hdlCholesterol, 'mg/dL') },
-    { label: 'LDL-C',  value: withUnit(params.ldlCholesterol, 'mg/dL') },
-    { label: 'SBP',    value: `${withUnit(params.systolicBP, 'mmHg')}${params.onBPMeds ? '*' : ''}` },
+    { label: 'Total chol.', value: withUnit(params.totalCholesterol, 'mg/dL') },
+    { label: 'HDL',    value: withUnit(params.hdlCholesterol, 'mg/dL') },
+    { label: 'LDL',    value: withUnit(params.ldlCholesterol, 'mg/dL') },
+    { label: 'Systolic', value: `${withUnit(params.systolicBP, 'mmHg')}${params.onBPMeds ? '*' : ''}` },
     { label: 'eGFR',   value: params.egfr ?? '—' },
     { label: 'Statin', value: params.onStatin ? 'Yes' : 'No' },
     { label: 'Smoker', value: params.smoker   ? 'Yes' : 'No' },
-    { label: 'DM',     value: params.diabetic ? 'Yes' : 'No' },
+    { label: 'Diabetes', value: params.diabetic ? 'Yes' : 'No' },
   ];
 
   return (
     <View style={psStyles.card}>
-      <Text style={psStyles.title}>Patient Summary</Text>
+      <Text style={psStyles.title}>Your Numbers</Text>
       <View style={psStyles.grid}>
         {items.map((item) => (
           <View key={item.label} style={psStyles.cell}>
@@ -643,7 +667,7 @@ function PatientSummary({ params }) {
         ))}
       </View>
       {params.onBPMeds && (
-        <Text style={psStyles.note}>* On antihypertensive therapy</Text>
+        <Text style={psStyles.note}>* Taking blood pressure medicine</Text>
       )}
     </View>
   );
@@ -729,7 +753,7 @@ export default function ResultsScreen({ navigation, route }) {
         >
           <Text style={styles.backText}>← Recalculate</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{risks ? '10-Year ASCVD Risk' : 'Severe Hypercholesterolemia'}</Text>
+        <Text style={styles.headerTitle}>{risks ? '10-Year ASCVD Risk' : 'Very High LDL Cholesterol'}</Text>
         <Text style={styles.headerSubtitle}>
           AHA PREVENT Equations · 2026 ACC/AHA Categories
         </Text>
